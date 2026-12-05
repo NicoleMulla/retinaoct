@@ -204,6 +204,12 @@ async function save(biomarker, value){
   try {
     const r = await fetch("/api/label", {
       method:"POST", headers:{"content-type":"application/json"},
+      // keepalive lets the request finish even if the page is closed or
+      // navigated away in the same instant. Measured without it: five rapid
+      // click-then-Next saves all landed, but clicking and killing the tab
+      // immediately lost that answer silently. A student closing the laptop
+      // right after a click must not lose the click.
+      keepalive: true,
       body: JSON.stringify({ dataset:DATASET, id:TOKEN, image_id:img.id, biomarker, value })
     });
     if(!r.ok) throw new Error(((await r.json().catch(()=>({}))).error) || `HTTP ${r.status}`);
