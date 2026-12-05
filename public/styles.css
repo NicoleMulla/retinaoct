@@ -721,3 +721,74 @@ body.verify-mode .vrf{margin-left:0}
 .bio:has(.why-wrap){flex-wrap:wrap}
 
 .q-warn{display:block;font-size:11.5px;color:var(--warn);margin:4px 0 0}
+
+/* ─────────────── blind student labelling (/label) ───────────────
+   Deliberately bare: one scan, one list of questions, nothing else on
+   screen. Students work through 200 of these, so every pixel that is not
+   the image or the answer is a distraction, and anything resembling an
+   existing label would end the blinding. */
+.lab-body{background:var(--canvas)}
+.lab-top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff}
+.lab-top-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;
+  align-items:baseline;gap:14px;font-size:13px}
+.lab-brand{font-weight:650}
+.lab-who{color:#9fb0d8;font-variant-numeric:tabular-nums}
+.lab-prog{margin-left:auto;color:#cdd7ee;font-variant-numeric:tabular-nums}
+.lab-bar{height:3px;background:rgba(255,255,255,.14)}
+.lab-bar i{display:block;height:100%;width:0;background:var(--brand-2);transition:width .25s}
+
+.lab{max-width:1180px;margin:0 auto;padding:20px;display:grid;
+  grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.lab-shot{background:#05070c;border-radius:10px;overflow:hidden;aspect-ratio:504/496}
+.lab-shot img{width:100%;height:100%;object-fit:contain;display:block}
+.lab-nav{display:flex;align-items:center;gap:12px;margin-top:12px}
+.lab-count{margin:0 auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lab-hint{font-size:12px;color:var(--muted);margin:10px 0 0}
+.linkish{background:none;border:0;padding:0;font:inherit;color:var(--brand);
+  cursor:pointer;text-decoration:underline}
+
+.lab-q{background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:16px 18px;position:sticky;top:64px}
+.lab-q h2{font-size:15px;margin:0 0 2px}
+.lab-sub{font-size:12px;color:var(--muted);margin:0 0 12px}
+.lab-row{padding:8px 0;border-bottom:1px solid var(--line-2)}
+.lab-row:last-of-type{border-bottom:0}
+.lab-name{font-size:12.5px;color:var(--ink);margin-bottom:5px}
+.lab-opts{display:flex;gap:5px;flex-wrap:wrap}
+.lab-opt{flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  gap:5px;font-size:11px;padding:4px 7px;border:1px solid var(--line);
+  border-radius:6px;cursor:pointer;color:var(--muted);white-space:nowrap}
+.lab-opt input{appearance:none;margin:0;width:0;height:0;position:absolute}
+.lab-opt:hover{border-color:var(--muted);color:var(--ink)}
+.lab-opt:has(input:checked){border-color:var(--brand);background:var(--brand-soft);
+  color:var(--brand);font-weight:600}
+.lab-opt:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:1px}
+/* "Not assessed" is the resting state, so it stays visually quiet even when
+   selected — a student should not read it as an answer they have given. */
+.lab-opt-na:has(input:checked){border-color:var(--line);background:var(--pill);
+  color:var(--muted);font-weight:500}
+.lab-row.answered .lab-name{color:var(--ink);font-weight:550}
+.lab-row.failed{background:#fdeceb;border-radius:6px;padding-inline:6px}
+.lab-rowerr{font-size:11px;color:#b42318;margin-top:4px}
+.lab-done{margin-top:14px;padding:10px 12px;border:1px solid var(--ok);
+  background:var(--ok-soft);border-radius:8px;display:flex;flex-direction:column;gap:2px}
+.lab-done b{font-size:13px;color:var(--ink)}
+.lab-done span{font-size:12px;color:var(--body)}
+body.is-saving .lab-prog::after{content:" · saving…";color:var(--brand-2)}
+
+.lab-gate{position:fixed;inset:0;display:grid;place-items:center;
+  background:var(--canvas);z-index:40;padding:20px}
+.lab-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:26px;max-width:380px;width:100%}
+.lab-card h1{font-size:19px;margin:0 0 6px}
+.lab-card p{font-size:13px;color:var(--muted);margin:0 0 16px}
+.lab-field{display:block;margin-bottom:12px}
+.lab-field span{display:block;font-size:12px;color:var(--body);margin-bottom:4px}
+.lab-field input{width:100%;font:inherit;font-size:14px;padding:8px 10px;
+  border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink)}
+.lab-err{color:#b42318;font-size:12.5px;margin-top:10px}
+
+@media (max-width:900px){
+  .lab{grid-template-columns:1fr}
+  .lab-q{position:static}
+}

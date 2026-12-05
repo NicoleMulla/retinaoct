@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan labelling</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/styles.css?v=c4ca0ed6">
+<link rel="icon" href="/favicon.svg?v=e17356e5" type="image/svg+xml">
+</head>
+<body class="lab-body">
+
+<header class="lab-top">
+  <div class="lab-top-in">
+    <span class="lab-brand">Scan labelling</span>
+    <span class="lab-who" id="who"></span>
+    <span class="lab-prog" id="prog"></span>
+  </div>
+  <div class="lab-bar"><i id="bar"></i></div>
+</header>
+
+<main class="lab" id="main" hidden>
+  <section class="lab-img">
+    <div class="lab-shot"><img id="shot" alt="OCT B-scan awaiting your assessment"></div>
+    <div class="lab-nav">
+      <button class="btn ghost" id="prev">← Previous</button>
+      <span class="lab-count" id="count"></span>
+      <button class="btn" id="next">Next →</button>
+    </div>
+    <p class="lab-hint">Answers save as you click. You can come back and change any of them.
+      <button class="linkish" id="jump-unseen">Jump to the first unanswered scan</button></p>
+  </section>
+
+  <section class="lab-q">
+    <h2>Which of these can you see?</h2>
+    <p class="lab-sub">Leave anything you have not judged as <em>Not assessed</em>.</p>
+    <div id="rows"></div>
+    <div class="lab-done" id="done" hidden>
+      <b>That is the whole set.</b>
+      <span>Every scan has been shown. Use Previous, or the jump button, to revisit anything.</span>
+    </div>
+  </section>
+</main>
+
+<div class="lab-gate" id="gate">
+  <div class="lab-card">
+    <h1>Scan labelling</h1>
+    <p id="gate-msg">Enter the participant ID you were given.</p>
+    <form id="gate-form">
+      <label class="lab-field"><span>Participant ID</span>
+        <input id="gate-id" autocomplete="off" spellcheck="false" placeholder="e.g. abcd123456"></label>
+      <label class="lab-field"><span>Dataset</span>
+        <input id="gate-ds" autocomplete="off" spellcheck="false" value="irhrf-200-v1"></label>
+      <button class="btn" type="submit">Start</button>
+    </form>
+    <p class="lab-err" id="gate-err" hidden></p>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+/* The twelve the model predicts. Order is fixed and never re-sorted: a
+   student works down the same list on every scan, and a list that moved
+   would cost accuracy and time on all 200. */
+const BM = [
+  ["fluid_irf","Intraretinal fluid (IRF)"],
+  ["fluid_srf","Subretinal fluid (SRF)"],
+  ["ir_hrf","Intraretinal hyperreflective foci"],
+  ["drt_me","Diffuse retinal thickening / macular oedema"],
+  ["ez_disruption","Ellipsoid zone disruption"],
+  ["ir_hemorrhages","Intraretinal haemorrhages"],
+  ["atrophy_thinning","Atrophy / thinning of retinal layers"],
+  ["shrm","SHRM"],
+  ["preretinal_tissue","Preretinal tissue / haemorrhage"],
+  ["vitreous_partial","Partially attached vitreous face"],
+  ["vitreous_full","Fully attached vitreous face"],
+  ["vitreous_debris","Vitreous debris"],
+];
+const CHOICES = [
+  ["",        "Not assessed"],
+  ["present", "Present"],
+  ["absent",  "Absent"],
+  ["unsure",  "Not sure"],
+];
+
+const Q = new URLSearchParams(location.search);
+let DATASET = Q.get("dataset") || "", TOKEN = Q.get("id") || "";
+let manifest = null, at = 0, progress = {}, values = {}, saving = 0;
+
+const imgUrl = key => "/img/" + key;
+
+async function start(){
+  try {
+    const m = await fetch(`/data/dataset-${encodeURIComponent(DATASET)}.json`, {cache:"force-cache"});
+    if(!m.ok) throw new Error("That dataset could not be found.");
+    manifest = await m.json();
+    const p = await fetch(`/api/label?dataset=${encodeURIComponent(DATASET)}&id=${encodeURIComponent(TOKEN)}`,
+                          {cache:"no-store"});
+    const pd = await p.json().catch(()=>({}));
+    if(!p.ok) throw new Error(pd.error || "Could not start.");
+    progress = pd.progress || {};
+  } catch(e){
+    gateError(e.message || String(e));
+    return false;
+  }
+  $("#gate").hidden = true;
+  $("#main").hidden = false;
+  $("#who").textContent = `ID ${TOKEN} · ${manifest.dataset}`;
+  // Resume where they stopped rather than at the top of the list.
+  at = firstUnanswered();
+  await show();
+  return true;
+}
+
+function answeredCount(){ return Object.keys(progress).length; }
+function firstUnanswered(){
+  const i = manifest.images.findIndex(x => !progress[x.id]);
+  return i < 0 ? 0 : i;
+}
+
+function renderRows(){
+  $("#rows").innerHTML = BM.map(([key,label]) => `
+    <div class="lab-row" data-bio="${key}">
+      <div class="lab-name">${esc(label)}</div>
+      <div class="lab-opts">${CHOICES.map(([v,txt]) => `
+        <label class="lab-opt${v?"":" lab-opt-na"}">
+          <input type="radio" name="${key}" value="${v}">
+          <span>${txt}</span>
+        </label>`).join("")}</div>
+    </div>`).join("");
+  $("#rows").querySelectorAll("input[type=radio]").forEach(el => {
+    el.onchange = () => save(el.name, el.value || null);
+  });
+}
+
+function paint(){
+  for(const [key] of BM){
+    const v = values[key] || "";
+    const el = $(`#rows input[name="${key}"][value="${v}"]`);
+    if(el) el.checked = true;
+    const row = $(`#rows .lab-row[data-bio="${key}"]`);
+    if(row) row.classList.toggle("answered", !!values[key]);
+  }
+}
+
+async function show(){
+  const img = manifest.images[at];
+  $("#shot").src = imgUrl(img.key);
+  $("#count").textContent = `Scan ${at+1} of ${manifest.n}`;
+  $("#prev").disabled = at === 0;
+  $("#next").disabled = at >= manifest.n - 1;
+  $("#done").hidden = at < manifest.n - 1;
+  updateProgress();
+  // Clear first: without this the previous scan's answers stay on screen
+  // while the next loads, and a student could record an answer against the
+  // wrong image.
+  values = {};
+  renderRows(); paint();
+  try {
+    const r = await fetch(`/api/label?dataset=${encodeURIComponent(DATASET)}`
+      + `&id=${encodeURIComponent(TOKEN)}&image_id=${img.id}`, {cache:"no-store"});
+    if(r.ok && manifest.images[at] && manifest.images[at].id === img.id){
+      values = (await r.json()).values || {};
+      paint();
+    }
+  } catch { /* leaves everything unassigned, which is the honest default */ }
+}
+
+function updateProgress(){
+  const n = answeredCount();
+  $("#prog").textContent = `${n} of ${manifest.n} scans answered`;
+  $("#bar").style.width = `${Math.round(100*n/manifest.n)}%`;
+}
+
+async function save(biomarker, value){
+  const img = manifest.images[at];
+  saving++;
+  setSaving();
+  try {
+    const r = await fetch("/api/label", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body: JSON.stringify({ dataset:DATASET, id:TOKEN, image_id:img.id, biomarker, value })
+    });
+    if(!r.ok) throw new Error(((await r.json().catch(()=>({}))).error) || `HTTP ${r.status}`);
+    if(value) values[biomarker] = value; else delete values[biomarker];
+    progress[img.id] = Object.keys(values).length;
+    if(!progress[img.id]) delete progress[img.id];
+    const row = $(`#rows .lab-row[data-bio="${biomarker}"]`);
+    if(row) row.classList.toggle("answered", !!value);
+    updateProgress();
+  } catch(e){
+    const row = $(`#rows .lab-row[data-bio="${biomarker}"]`);
+    if(row){
+      row.classList.add("failed");
+      let w = row.querySelector(".lab-rowerr");
+      if(!w){ w = document.createElement("div"); w.className = "lab-rowerr"; row.appendChild(w); }
+      w.textContent = "Not saved: " + (e.message || e) + " — click again to retry.";
+    }
+  } finally {
+    saving--; setSaving();
+  }
+}
+function setSaving(){ document.body.classList.toggle("is-saving", saving > 0); }
+
+$("#prev").onclick = () => { if(at > 0){ at--; show(); } };
+$("#next").onclick = () => { if(at < manifest.n-1){ at++; show(); } };
+$("#jump-unseen").onclick = () => { at = firstUnanswered(); show(); };
+document.addEventListener("keydown", e => {
+  if(e.target.matches("input")) return;
+  if(e.key === "ArrowLeft")  $("#prev").click();
+  if(e.key === "ArrowRight") $("#next").click();
+});
+
+function gateError(msg){
+  $("#gate").hidden = false;
+  $("#main").hidden = true;
+  const e = $("#gate-err");
+  e.hidden = false; e.textContent = msg;
+}
+$("#gate-form").onsubmit = e => {
+  e.preventDefault();
+  TOKEN = $("#gate-id").value.trim().toLowerCase();
+  DATASET = $("#gate-ds").value.trim().toLowerCase();
+  $("#gate-err").hidden = true;
+  history.replaceState(null, "", `?dataset=${encodeURIComponent(DATASET)}&id=${encodeURIComponent(TOKEN)}`);
+  start();
+};
+
+if(DATASET && TOKEN){ start(); }
+else { $("#gate-id").value = TOKEN; if(DATASET) $("#gate-ds").value = DATASET; }
+</script>
+</body>
+</html>
