@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan labelling</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/styles.css?v=c4ca0ed6">
+<link rel="stylesheet" href="/styles.css?v=c73311b9">
 <link rel="icon" href="/favicon.svg?v=e17356e5" type="image/svg+xml">
 </head>
 <body class="lab-body">
@@ -24,11 +24,31 @@
     <div class="lab-shot"><img id="shot" alt="OCT B-scan awaiting your assessment"></div>
     <div class="lab-nav">
       <button class="btn ghost" id="prev">← Previous</button>
-      <span class="lab-count" id="count"></span>
+      <form class="lab-goto" id="goto-form">
+        <label for="goto">Go to</label>
+        <input id="goto" inputmode="numeric" autocomplete="off" aria-label="Go to scan number">
+        <span class="lab-count" id="count"></span>
+      </form>
       <button class="btn" id="next">Next →</button>
     </div>
+    <div class="lab-nav2">
+      <button class="btn ghost" id="toggle-map" aria-expanded="false">Show all 200 scans</button>
+      <button class="linkish" id="jump-unseen">Jump to the first unanswered scan</button>
+    </div>
+
+    <!-- A map of the whole set, not just a jump control. At 200 scans a
+         student needs to see WHICH ones they skipped, not only move between
+         them, so each cell carries its own answered state. -->
+    <div class="lab-map" id="map" hidden>
+      <div class="lab-map-key">
+        <span><i class="mk none"></i>not started</span>
+        <span><i class="mk part"></i>partly answered</span>
+        <span><i class="mk full"></i>all twelve</span>
+      </div>
+      <div class="lab-map-grid" id="map-grid"></div>
+    </div>
     <p class="lab-hint">Answers save as you click. You can come back and change any of them.
-      <button class="linkish" id="jump-unseen">Jump to the first unanswered scan</button></p>
+      Arrow keys move one scan; <kbd>Shift</kbd> and an arrow moves ten.</p>
   </section>
 
   <section class="lab-q">
@@ -150,6 +170,7 @@ async function show(){
   const img = manifest.images[at];
   $("#shot").src = imgUrl(img.key);
   $("#count").textContent = `Scan ${at+1} of ${manifest.n}`;
+  $("#goto").value = at + 1;
   $("#prev").disabled = at === 0;
   $("#next").disabled = at >= manifest.n - 1;
   $("#done").hidden = at < manifest.n - 1;
@@ -173,6 +194,7 @@ function updateProgress(){
   const n = answeredCount();
   $("#prog").textContent = `${n} of ${manifest.n} scans answered`;
   $("#bar").style.width = `${Math.round(100*n/manifest.n)}%`;
+  drawMap();
 }
 
 async function save(biomarker, value){
@@ -205,13 +227,62 @@ async function save(biomarker, value){
 }
 function setSaving(){ document.body.classList.toggle("is-saving", saving > 0); }
 
-$("#prev").onclick = () => { if(at > 0){ at--; show(); } };
-$("#next").onclick = () => { if(at < manifest.n-1){ at++; show(); } };
-$("#jump-unseen").onclick = () => { at = firstUnanswered(); show(); };
+/* One place that changes which scan is on screen, so the map, the counter and
+   the jump box cannot drift out of step with each other. */
+function goTo(i){
+  const clamped = Math.max(0, Math.min(manifest.n - 1, i));
+  if(clamped === at) return;
+  at = clamped;
+  show();
+}
+
+$("#prev").onclick = () => goTo(at - 1);
+$("#next").onclick = () => goTo(at + 1);
+$("#jump-unseen").onclick = () => goTo(firstUnanswered());
+
+$("#goto-form").onsubmit = e => {
+  e.preventDefault();
+  const v = parseInt($("#goto").value, 10);
+  // Numbered from 1 on screen, indexed from 0 underneath. Out of range is
+  // cleared rather than silently clamped, so a typo is visible.
+  if(Number.isInteger(v) && v >= 1 && v <= manifest.n){ goTo(v - 1); $("#goto").blur(); }
+  else { $("#goto").value = ""; }
+};
+
+$("#toggle-map").onclick = () => {
+  const m = $("#map"), open = m.hidden;
+  m.hidden = !open;
+  $("#toggle-map").setAttribute("aria-expanded", String(open));
+  $("#toggle-map").textContent = open ? "Hide the scan list" : `Show all ${manifest.n} scans`;
+  if(open) drawMap();
+};
+
+function mapState(i){
+  const n = progress[manifest.images[i].id] || 0;
+  return n === 0 ? "none" : n >= BM.length ? "full" : "part";
+}
+
+function drawMap(){
+  if($("#map").hidden) return;
+  $("#map-grid").innerHTML = manifest.images.map((im, i) =>
+    `<button class="mc ${mapState(i)}${i===at?" here":""}" data-i="${i}"
+      aria-label="Scan ${i+1}${i===at?", current":""}">${i+1}</button>`).join("");
+  $("#map-grid").querySelectorAll(".mc").forEach(b =>
+    b.onclick = () => goTo(+b.dataset.i));
+  const cur = $("#map-grid .mc.here");
+  if(cur) cur.scrollIntoView({block:"nearest"});
+}
+
 document.addEventListener("keydown", e => {
-  if(e.target.matches("input")) return;
-  if(e.key === "ArrowLeft")  $("#prev").click();
-  if(e.key === "ArrowRight") $("#next").click();
+  // e.target is not always an Element — it is `document` for a synthetic
+  // event, and calling .matches on that throws and kills the handler. Check
+  // the tag instead of trusting the target to have Element methods.
+  const t = e.target;
+  if(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  // Shift jumps ten: clicking Next 200 times is the thing being avoided.
+  const step = e.shiftKey ? 10 : 1;
+  if(e.key === "ArrowLeft"){ e.preventDefault(); goTo(at - step); }
+  if(e.key === "ArrowRight"){ e.preventDefault(); goTo(at + step); }
 });
 
 function gateError(msg){
