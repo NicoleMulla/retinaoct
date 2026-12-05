@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan labelling</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="/styles.css?v=c73311b9">
+<link rel="stylesheet" href="/styles.css?v=34b59032">
 <link rel="icon" href="/favicon.svg?v=e17356e5" type="image/svg+xml">
 </head>
 <body class="lab-body">
@@ -32,7 +32,7 @@
       <button class="btn" id="next">Next →</button>
     </div>
     <div class="lab-nav2">
-      <button class="btn ghost" id="toggle-map" aria-expanded="false">Show all 200 scans</button>
+      <button class="btn ghost" id="toggle-map" aria-expanded="false">Scan navigator</button>
       <button class="linkish" id="jump-unseen">Jump to the first unanswered scan</button>
     </div>
 
@@ -253,7 +253,7 @@ $("#toggle-map").onclick = () => {
   const m = $("#map"), open = m.hidden;
   m.hidden = !open;
   $("#toggle-map").setAttribute("aria-expanded", String(open));
-  $("#toggle-map").textContent = open ? "Hide the scan list" : `Show all ${manifest.n} scans`;
+  $("#toggle-map").classList.toggle("on", open);
   if(open) drawMap();
 };
 

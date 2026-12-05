@@ -825,3 +825,7 @@ body.is-saving .lab-prog::after{content:" · saving…";color:var(--brand-2)}
 /* The current scan outlines rather than fills, so it reads on top of any of
    the three states rather than replacing the one underneath. */
 .mc.here{outline:2px solid var(--brand);outline-offset:-2px;font-weight:700;color:var(--brand)}
+
+/* The navigator button keeps one name open or shut — a control that renames
+   itself is harder to find the second time. Open state is shown, not said. */
+#toggle-map.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
